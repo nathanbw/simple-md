@@ -473,16 +473,23 @@ function App() {
   useEffect(() => {
     let unsubscribe: (() => void) | undefined
     let cancelled = false
+    // A file can arrive both as the first native `opened` event and in the
+    // startup queue. Only deduplicate that short handoff: keeping these paths
+    // for the lifetime of the window prevents macOS from reopening a tab after
+    // the user closes it and runs `open file.md` again.
+    let isBootstrapping = true
     const seen = new Set<string>()
 
     const dispatch = (targets: string[]) => {
-      const fresh = targets.filter((target) => {
-        if (seen.has(target)) {
-          return false
-        }
-        seen.add(target)
-        return true
-      })
+      const fresh = isBootstrapping
+        ? targets.filter((target) => {
+            if (seen.has(target)) {
+              return false
+            }
+            seen.add(target)
+            return true
+          })
+        : [...new Set(targets)]
 
       if (fresh.length > 0) {
         handleOpenedTargetsEvent(fresh)
@@ -504,6 +511,9 @@ function App() {
       if (pendingTargets.length > 0) {
         dispatch(pendingTargets)
       }
+
+      isBootstrapping = false
+      seen.clear()
     }
 
     void bootstrap()
